@@ -442,21 +442,40 @@ async function driveCall(body){
 }
 const toB64=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]);fr.onerror=()=>rej(fr.error);fr.readAsDataURL(blob)});
 let upBusy=false,lastErr="";
+// 送信用に長辺2400px・画質0.85へ縮小（現場写真には十分で、送信が数倍速くなる）。端末内の写真は元のまま。
+async function slim(blob){
+  try{
+    if(blob.size<900000)return blob;
+    const bm=await createImageBitmap(blob),k=Math.min(1,2400/Math.max(bm.width,bm.height));
+    const c=document.createElement("canvas");c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+    c.getContext("2d").drawImage(bm,0,0,c.width,c.height);if(bm.close)bm.close();
+    const o=await new Promise(r=>c.toBlob(r,"image/jpeg",.85));
+    return o&&o.size<blob.size?o:blob;
+  }catch(e){return blob}
+}
 async function uploadPending(){
   if(upBusy||!driveReady())return;upBusy=true;
   try{
     const todo=(await listShots()).filter(r=>r.drive==="queued");
-    for(const r of todo){
-      try{
-        const j=await driveCall({name:r.name,mime:"image/jpeg",data:await toB64(r.blob)});
-        if(!j.ok)throw new Error(j.error||"error");
-        r.drive="done";
-      }catch(e){r.drive="error";lastErr=(e&&e.name==="AbortError")?"時間切れ":String(e&&e.message||e);if(!navigator.onLine)break}
-      await putShot(r);setBadge(r);await refreshBadge();
+    let done=0,fail=0,idx=0;const total=todo.length;
+    const prog=()=>{if(total)gnote(`フォルダに追加中… ${done}/${total}枚完了`+(fail?`（失敗${fail}）`:""),20000)};
+    const worker=async()=>{
+      while(idx<todo.length){
+        const r=todo[idx++];
+        try{
+          const j=await driveCall({name:r.name,mime:"image/jpeg",data:await toB64(await slim(r.blob))});
+          if(!j.ok)throw new Error(j.error||"error");
+          r.drive="done";done++;
+        }catch(e){r.drive="error";fail++;lastErr=(e&&e.name==="AbortError")?"時間切れ":String(e&&e.message||e)}
+        await putShot(r);setBadge(r);await refreshBadge();prog();
+      }
+    };
+    prog();
+    await Promise.all([worker(),worker(),worker()]);
+    if(total){
+      if(!fail)gnote(`✓ ${done}枚をフォルダに追加しました`,6000);
+      else gnote(`✗ ${fail}枚が追加できませんでした（${lastErr}）。もう一度押すと再送します`);
     }
-    const left=(await listShots()).filter(r=>r.drive==="error").length;
-    if(todo.length&&!left)gnote("✓ 施工事例フォルダに追加しました");
-    else if(left)gnote("✗ 追加できませんでした（"+lastErr+"）。もう一度押すと再送します");
   }finally{upBusy=false}
 }
 $("#cloud").addEventListener("click",async()=>{for(const r of await listShots())if(r.drive==="error"){r.drive="queued";await putShot(r)}await refreshBadge();uploadPending()});
@@ -552,8 +571,9 @@ $("#galDrive").addEventListener("click",async()=>{
     if(!driveReady()){gnote("ドライブ連携が未設定です。管理者から届いた設定用リンクを開いてください");return}
     let n=0;
     for(const r of target()){if(r.drive!=="done"){r.drive="queued";await putShot(r);setBadge(r);n++}}
-    if(!n){gnote("選んだ写真は追加済みです",4000);return}
-    gnote(`${n}枚をフォルダに追加しています…（通信状況により時間がかかります）`,20000);await refreshBadge();uploadPending();
+    const all=target().length;
+    if(!n){gnote("選んだ"+all+"枚はすべて追加済みです",4000);return}
+    gnote(`選択${all}枚のうち、追加済み${all-n}枚をのぞく${n}枚を追加します`,20000);await refreshBadge();uploadPending();
   }catch(e){gnote("追加できませんでした（"+(e&&e.message||e)+"）")}
 });
 
