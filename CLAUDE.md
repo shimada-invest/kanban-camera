@@ -22,3 +22,9 @@
 - 写真・顧客名などの実データはリポジトリに入れない。
 - iOS Safari では video を非表示にするとフレームが止まる。video は表示状態のまま canvas の下に置く。
 - 変更後は、スマホ実機（iPhone Safari / Android Chrome）で撮影・保存・共有を確認する。
+
+## Googleドライブ連携
+- 撮影ごとに `uploadPending()` が、IndexedDB内の `drive:"queued"` の写真を Apps Script の受け口（`drive-receiver.gs`）へ POST（本文は JSON を `text/plain` で送る。CORS事前確認を避けるため）。
+- 受け口は合言葉（`PASSCODE`）で認証し、同名ファイルは重複作成しない（再送しても二重にならない）。
+- 状態：`""`（未送信）/`queued`/`done`/`error`。失敗時は画面の「☁ 送信できず」で再送。`online` イベントでも自動再送。
+- 連携先URLは `DEFAULT_DRIVE_URL`、合言葉は各端末の localStorage（リポジトリに書かない）。
