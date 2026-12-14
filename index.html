@@ -504,8 +504,17 @@ $("#galDrive").addEventListener("click",async()=>{
 
 /* ---------- 起動 ---------- */
 try{ // 管理者が配る設定用リンク：…/#setup=<base64の{"u":連携URL,"k":合言葉}>
+  // リンクの後ろ（#setup=…）は消さない。ホーム画面に追加したアイコンから開いても、毎回この設定が入るため合言葉の入力が要らない。
   const m=/^#setup=(.+)$/.exec(location.hash);
-  if(m){const j=JSON.parse(decodeURIComponent(escape(atob(m[1]))));if(j.u){S.driveUrl=j.u;S.driveKey=j.k||"";S.autoDrive=true;persist();history.replaceState(null,"",location.pathname+location.search);setTimeout(()=>toast("ドライブ連携を設定しました",2500),800)}}
+  if(m){
+    const j=JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+    if(j.u&&j.k){
+      const first=!S.driveKey;
+      const changed=S.driveUrl!==j.u||S.driveKey!==j.k;
+      S.driveUrl=j.u;S.driveKey=j.k;if(first)S.autoDrive=true;
+      if(changed){persist();setTimeout(()=>toast("ドライブ連携を設定しました",2500),800)}
+    }
+  }
 }catch(e){}
 renderChips();renderInfo();refreshBadge();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
