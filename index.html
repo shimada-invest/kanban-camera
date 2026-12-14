@@ -102,7 +102,8 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
 .gal-f{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px calc(var(--sab) + 12px);border-top:1px solid var(--line)}
 .gal-f .btn{padding:12px 8px;background:#ffffff24;border-color:#ffffff59;color:#fff;font-weight:600}
 .gal-f .btn.pri{background:var(--accent);border-color:var(--accent);color:#06150e}
-.gal-f .btn.dng{color:var(--danger)}
+.gal-f .btn.dng{color:var(--danger);grid-column:1/-1}
+.gal-f .btn.alt{grid-column:1/-1;background:none;border:0;font-size:12.5px;color:var(--mute,#9aa);padding:4px}
 .gal-f .btn:active:not(:disabled){transform:scale(.97);filter:brightness(1.2)}
 .btn:disabled{opacity:.3}
 .sh-pv{width:100%;height:30vh;min-height:150px;object-fit:contain;background:#000;display:block;border-bottom:1px solid var(--line)}
@@ -176,13 +177,11 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
     <div class="row"><input type="text" id="presetNew" placeholder="新しい候補を追加" autocomplete="off"><button class="btn" id="presetAdd" type="button">追加</button></div>
     <div class="pl" id="presetList"></div>
     <p class="note">候補をタップすると削除できます。</p>
-    <h3>施工事例フォルダ（Googleドライブ）への自動アップ</h3>
+    <h3>施工事例フォルダ（Googleドライブ）</h3>
     <label class="f"><span>連携URL（管理者から受け取ったもの）</span><input type="text" id="driveUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off"></label>
     <label class="f"><span>合言葉</span><input type="password" id="driveKey" autocomplete="off"></label>
-    <label class="row" style="margin-bottom:8px"><input type="checkbox" id="autoDrive"> 撮影したら自動でアップする</label>
-    <label class="f"><span>アップする写真</span><select id="driveWhich"><option value="both">看板付き・看板なしの両方</option><option value="with">看板付きだけ</option></select></label>
     <div class="row"><button class="btn" id="driveTest" type="button">接続テスト</button><span class="note" id="driveMsg"></span></div>
-    <p class="note">通信できない場所で撮った写真は、あとで電波が戻ったときに自動で送ります。</p>
+    <p class="note">写真の一覧で「施工事例フォルダに追加」を押したときだけ送ります（自動では送りません）。</p>
     <h3>保存</h3>
     <p class="note">撮影した写真はこの端末のブラウザ内に保存され、後から看板の内容は変更できません（工事写真の改ざん防止のため）。間違えたら削除して撮り直してください。ブラウザのデータを消すと写真も消えるので、こまめに「写真アプリに保存」してください。</p>
   </div>
@@ -195,8 +194,8 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
   <p class="note" id="galNote" style="margin:0;padding:8px 14px;display:none;border-top:1px solid var(--line)"></p>
   <div class="gal-f">
     <button class="btn" id="galSaveFile" type="button">保存</button>
-    <button class="btn" id="galShare" type="button">共有</button>
     <button class="btn pri" id="galDrive" type="button">施工事例フォルダに追加</button>
+    <button class="btn alt" id="galAlt" type="button">うまく保存できないとき：写真を長押しして保存する画面を開く</button>
     <button class="btn dng" id="galDel" type="button">削除</button>
   </div>
 </div>
@@ -214,7 +213,7 @@ const FONT='"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Kaku Gothi
 const THEMES={green:{bg:"#025C39",fg:"#fff"},black:{bg:"#1d1f1e",fg:"#fff"},navy:{bg:"#12306b",fg:"#fff"},white:{bg:"#fff",fg:"#111"}};
 const DEFAULT_PRESETS=["施工前","足場","高圧洗浄","下地処理","シーリング","養生","下塗り","中塗り","上塗り","付帯部塗装","完工"];
 const DEFAULT_DRIVE_URL="https://script.google.com/macros/s/AKfycbzw4LdDxdAYXI5OG_HvwRPBXqex2jLFhV6h8n-zk3NAyHF4ebBZPrfgyGs6HZMr5uzq4Q/exec"; // 連携先（Google Apps Script の受け口）。会社を変えるときはここを書き換える
-const S={kenmei:"",basho:"",title:"",theme:"green",pos:"br",size:34,margin:0,showDate:true,dateMode:"auto",dateFixed:"",confirm:false,driveUrl:"",driveKey:"",autoDrive:true,driveWhich:"both",facing:"environment"};
+const S={kenmei:"",basho:"",title:"",theme:"green",pos:"br",size:34,margin:0,showDate:true,dateMode:"auto",dateFixed:"",confirm:false,driveUrl:"",driveKey:"",facing:"environment"};
 let presets=DEFAULT_PRESETS.slice();
 try{Object.assign(S,JSON.parse(localStorage.getItem("kc-settings")||"{}"));S.theme="green";const p=JSON.parse(localStorage.getItem("kc-presets")||"null");if(Array.isArray(p)&&p.length)presets=p}catch(e){}
 if(!S.driveUrl)S.driveUrl=DEFAULT_DRIVE_URL;
@@ -335,11 +334,9 @@ async function finish(c,p,m){   // c=看板付き、p=看板なし（同じ瞬�
   const stamp=`${now.getFullYear()}${z(now.getMonth()+1)}${z(now.getDate())}_${z(now.getHours())}${z(now.getMinutes())}${z(now.getSeconds())}`;
   const base=[clean(m.kenmei),clean((m.title||"").split("\n")[0]),stamp].filter(Boolean).join("_");
   const [bw,bp]=await Promise.all([toBlob(c),toBlob(p)]);
-  const q=driveReady()&&S.autoDrive?"queued":"";
-  const r1=await addShot({blob:bp,name:base+"_看板なし.jpg",kind:"plain",title:m.title,kenmei:m.kenmei,ts:now.getTime(),drive:S.driveWhich==="both"?q:""});
-  const r2=await addShot({blob:bw,name:base+"_看板付.jpg",kind:"with",title:m.title,kenmei:m.kenmei,ts:now.getTime(),drive:q});
+    const r1=await addShot({blob:bp,name:base+"_看板なし.jpg",kind:"plain",title:m.title,kenmei:m.kenmei,ts:now.getTime(),drive:""});
+  const r2=await addShot({blob:bw,name:base+"_看板付.jpg",kind:"with",title:m.title,kenmei:m.kenmei,ts:now.getTime(),drive:""});
   await refreshBadge();
-  if(q)uploadPending();
 }
 const copyCanvas=c=>{const p=document.createElement("canvas");p.width=c.width;p.height=c.height;p.getContext("2d").drawImage(c,0,0);return p};
 async function shoot(){
@@ -403,7 +400,7 @@ function renderPresetList(){
 }
 function openSet(focusTitle){
   $("#kenmei").value=S.kenmei;$("#basho").value=S.basho;$("#title").value=S.title;
-  $("#size").value=S.size;$("#margin").value=S.margin;$("#showDate").checked=S.showDate;$("#confirmShot").checked=S.confirm;$("#driveUrl").value=S.driveUrl;$("#driveKey").value=S.driveKey;$("#autoDrive").checked=S.autoDrive;$("#driveWhich").value=S.driveWhich;$("#driveMsg").textContent="";$("#dateMode").value=S.dateMode;$("#dateFixed").value=S.dateFixed;dateUi();outs();
+  $("#size").value=S.size;$("#margin").value=S.margin;$("#showDate").checked=S.showDate;$("#confirmShot").checked=S.confirm;$("#driveUrl").value=S.driveUrl;$("#driveKey").value=S.driveKey;$("#driveMsg").textContent="";$("#dateMode").value=S.dateMode;$("#dateFixed").value=S.dateFixed;dateUi();outs();
   pressed("#pos button","p",S.pos);renderPresetList();
   $("#set").hidden=false;if(focusTitle)setTimeout(()=>$("#title").focus(),50);
 }
@@ -422,8 +419,6 @@ $("#dateFixed").addEventListener("input",e=>{if(e.target.value){S.dateFixed=e.ta
 $("#confirmShot").addEventListener("change",e=>{S.confirm=e.target.checked;persist()});
 $("#driveUrl").addEventListener("input",e=>{S.driveUrl=e.target.value.trim();persist()});
 $("#driveKey").addEventListener("input",e=>{S.driveKey=e.target.value;persist()});
-$("#autoDrive").addEventListener("change",e=>{S.autoDrive=e.target.checked;persist()});
-$("#driveWhich").addEventListener("change",e=>{S.driveWhich=e.target.value;persist()});
 $("#driveTest").addEventListener("click",async()=>{
   const m=$("#driveMsg");m.textContent="確認中…";
   try{const j=await driveCall({action:"ping"});m.textContent=j.ok?`接続OK（${j.folder}）`:"合言葉が違います"}
@@ -480,7 +475,7 @@ async function uploadPending(){
 }
 $("#cloud").addEventListener("click",async()=>{for(const r of await listShots())if(r.drive==="error"){r.drive="queued";await putShot(r)}await refreshBadge();uploadPending()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)uploadPending()});
-window.addEventListener("online",()=>{(async()=>{for(const r of await listShots())if(r.drive==="error"){r.drive="queued";await putShot(r)}uploadPending()})()});
+window.addEventListener("online",()=>{uploadPending()});
 const badgeText=r=>r.drive==="done"?"☁✓":r.drive==="queued"?"☁…":r.drive==="error"?"☁!":"";
 const cells=new Map();
 function setBadge(r){const b=cells.get(r.id);if(b){b.textContent=badgeText(r);b.dataset.s=r.drive||""}}
@@ -514,15 +509,15 @@ function galUi(){
   $("#galTitle").textContent=n?`${n}枚を選択中`:`撮影済み ${t}枚`;
   const w=n?`選択${n}枚`:"すべて";
   $("#galSaveFile").textContent=`保存（${w}）`;
-  $("#galShare").textContent=`共有（${w}）`;
   $("#galDrive").textContent=`施工事例フォルダに追加（${w}）`;
   $("#galDel").textContent=delArm?"本当に削除":"削除";
-  $("#galDel").disabled=!n;$("#galSaveFile").disabled=!t;$("#galShare").disabled=!t;$("#galDrive").disabled=!t;
+  $("#galDel").disabled=!n;$("#galSaveFile").disabled=!t;$("#galDrive").disabled=!t;
   $("#galAll").textContent=n===t&&t?"選択解除":"全選択";
 }
 let gnT=0;
 function gnote(t,ms=9000){const e=$("#galNote");e.textContent=t;e.style.display="block";clearTimeout(gnT);gnT=setTimeout(()=>{e.style.display="none"},ms);toast(t)}
 function showSaveView(list){const b=$("#svBody");b.textContent="";list.forEach(i=>{const im=document.createElement("img");im.src=URL.createObjectURL(i.blob);im.alt=i.name;b.append(im)});$("#saveView").hidden=false}
+$("#galAlt").addEventListener("click",()=>{const l=target();if(l.length)showSaveView(l)});
 $("#svClose").addEventListener("click",()=>{$("#saveView").hidden=true;$("#svBody").textContent=""});
 const target=()=>picked.size?items.filter(i=>picked.has(i.id)):items;
 function view(u){const v=$("#viewer");v.querySelector("img").src=u;v.hidden=false}
@@ -535,15 +530,6 @@ $("#galDel").addEventListener("click",async()=>{
   for(const id of [...picked])await delShot(id);picked.clear();delArm=false;await renderGal();
 });
 function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
-$("#galShare").addEventListener("click",async()=>{
-  const list=target();if(!list.length)return;
-  gnote("共有を開いています…");
-  try{
-    const files=list.map(i=>new File([i.blob],i.name,{type:"image/jpeg"}));
-    if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});gnote("共有メニューを閉じました",3000);return}
-    gnote("この端末では共有メニューが使えません。「保存」から長押しで保存してください");
-  }catch(e){if(e&&e.name==="AbortError"){gnote("キャンセルしました",2500);return}gnote("共有できませんでした（"+(e&&e.name||"")+" "+(e&&e.message||"")+"）")}
-});
 const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 $("#galSaveFile").addEventListener("click",async()=>{
   const list=target();if(!list.length)return;
@@ -584,9 +570,8 @@ try{ // 管理者が配る設定用リンク：…/#setup=<base64の{"u":連携U
   if(m){
     const j=JSON.parse(decodeURIComponent(escape(atob(m[1]))));
     if(j.u&&j.k){
-      const first=!S.driveKey;
       const changed=S.driveUrl!==j.u||S.driveKey!==j.k;
-      S.driveUrl=j.u;S.driveKey=j.k;if(first)S.autoDrive=true;
+      S.driveUrl=j.u;S.driveKey=j.k;
       if(changed){persist();setTimeout(()=>toast("ドライブ連携を設定しました",2500),800)}
     }
   }
@@ -595,7 +580,8 @@ renderChips();renderInfo();refreshBadge();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 ensureFont(boardText());
 if(!S.kenmei)openSet(false);   // 初回は工事情報の入力から
-startCam();uploadPending();
+(async()=>{for(const r of await listShots())if(r.drive==="queued"){r.drive="";await putShot(r)}await refreshBadge()})();
+startCam();
 window.__kc={S,shoot,listShots};
 })();
 </script>
