@@ -80,6 +80,13 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
 .cell em{position:absolute;left:0;right:0;bottom:0;background:#000a;font-size:10.5px;font-style:normal;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .gal-f{display:flex;gap:8px;padding:10px 14px calc(var(--sab) + 12px);border-top:1px solid var(--line);flex-wrap:wrap}
 .gal-f .btn{flex:1;min-width:96px}
+.sh-pv{width:100%;height:30vh;min-height:150px;object-fit:contain;background:#000;display:block;border-bottom:1px solid var(--line)}
+#review{position:fixed;inset:0;z-index:30;background:#000;display:flex;flex-direction:column}
+#review[hidden]{display:none}
+#review img{flex:1;min-height:0;width:100%;object-fit:contain}
+#review .rv-b{display:flex;gap:10px;padding:12px 14px calc(var(--sab) + 14px)}
+#review .rv-b .btn{flex:1;padding:14px;font-size:16px}
+#review p{margin:0;padding:calc(var(--sat) + 10px) 14px 6px;text-align:center;font-size:13px;color:var(--mute)}
 #viewer{position:fixed;inset:0;background:#000;z-index:20;display:flex;align-items:center;justify-content:center}
 #viewer[hidden]{display:none}
 #viewer img{max-width:100%;max-height:100%}
@@ -109,6 +116,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
 <!-- 設定 -->
 <div class="sheet" id="set" hidden>
   <div class="sh-h"><strong>設定</strong><button class="btn pri" id="setClose" type="button">完了</button></div>
+  <canvas class="sh-pv" id="setPv" aria-label="看板のプレビュー"></canvas>
   <div class="sh-b">
     <h3>いまの工種（看板の中央に入ります）</h3>
     <label class="f"><textarea id="title" placeholder="例：高圧洗浄（改行で2行）"></textarea></label>
@@ -129,7 +137,10 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
         <label class="rg"><span>余白</span><input type="range" id="margin" min="0" max="5" step="0.5"><output id="marginO"></output></label>
       </div>
     </div>
-    <label class="row" style="margin-top:10px"><input type="checkbox" id="showDate"> 看板に撮影日を入れる</label>
+    <label class="row" style="margin-top:10px"><input type="checkbox" id="showDate"> 看板に日付を入れる</label>
+    <div class="row" style="margin-top:8px;gap:8px"><select id="dateMode" style="flex:1"><option value="auto">撮影した日（自動）</option><option value="fixed">日付を指定する</option></select><input type="date" id="dateFixed" style="flex:1" hidden></div>
+    <p class="note" id="dateNote" hidden>指定した日付が全ての写真に入ります。日が変わったら変更してください。</p>
+    <label class="row" style="margin-top:14px"><input type="checkbox" id="confirmShot"> 撮影後に確認する（保存／撮り直し）</label>
     <h3>工種の候補</h3>
     <div class="row"><input type="text" id="presetNew" placeholder="新しい候補を追加" autocomplete="off"><button class="btn" id="presetAdd" type="button">追加</button></div>
     <div class="pl" id="presetList"></div>
@@ -149,6 +160,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
     <button class="btn dng" id="galDel" type="button">削除</button>
   </div>
 </div>
+<div id="review" hidden><p>この内容で保存します（看板なしの写真も同時に保存）</p><img alt=""><div class="rv-b"><button class="btn" id="rvNg" type="button">撮り直し</button><button class="btn pri" id="rvOk" type="button">保存する</button></div></div>
 <div id="viewer" hidden><img alt=""></div>
 <input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
 
@@ -160,7 +172,7 @@ const $=s=>document.querySelector(s);
 const FONT='"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif';
 const THEMES={green:{bg:"#025C39",fg:"#fff"},black:{bg:"#1d1f1e",fg:"#fff"},navy:{bg:"#12306b",fg:"#fff"},white:{bg:"#fff",fg:"#111"}};
 const DEFAULT_PRESETS=["施工前","足場","高圧洗浄","下地処理","シーリング","養生","下塗り","中塗り","上塗り","付帯部塗装","完工"];
-const S={kenmei:"",basho:"",title:"",theme:"green",pos:"br",size:34,margin:0,showDate:true,facing:"environment"};
+const S={kenmei:"",basho:"",title:"",theme:"green",pos:"br",size:34,margin:0,showDate:true,dateMode:"auto",dateFixed:"",confirm:false,facing:"environment"};
 let presets=DEFAULT_PRESETS.slice();
 try{Object.assign(S,JSON.parse(localStorage.getItem("kc-settings")||"{}"));S.theme="green";const p=JSON.parse(localStorage.getItem("kc-presets")||"null");if(Array.isArray(p)&&p.length)presets=p}catch(e){}
 const persist=()=>{try{localStorage.setItem("kc-settings",JSON.stringify(S));localStorage.setItem("kc-presets",JSON.stringify(presets))}catch(e){}};
@@ -208,7 +220,7 @@ function drawBoard(ctx,W,H,o){
   if(o.showDate&&o.date){ctx.textAlign="right";ctx.textBaseline="alphabetic";ctx.font=`500 ${.03*bw}px ${FONT}`;ctx.fillText(o.date.replace(/-/g,"/"),R-.018*bw,B-.016*bw)}
   ctx.restore();
 }
-const opts=()=>({theme:S.theme,pos:S.pos,size:S.size,margin:S.margin,showDate:S.showDate,kenmei:S.kenmei,basho:S.basho,title:S.title,date:ymd(new Date())});
+const opts=()=>({theme:S.theme,pos:S.pos,size:S.size,margin:S.margin,showDate:S.showDate,kenmei:S.kenmei,basho:S.basho,title:S.title,date:(S.dateMode==="fixed"&&S.dateFixed)?S.dateFixed:ymd(new Date())});
 
 /* ---------- 保存先：IndexedDB ---------- */
 let dbp=null;
@@ -228,7 +240,7 @@ async function addShot(r){try{if(useMem)throw 0;await dbAdd(r)}catch(e){useMem=t
 async function delShot(id){try{if(useMem){mem=mem.filter(r=>r.id!==id)}else await dbDel(id)}catch(e){}}
 
 /* ---------- カメラ ---------- */
-const video=$("#video"),pv=$("#pv"),pctx=pv.getContext("2d");
+const video=$("#video"),pv=$("#pv"),pctx=pv.getContext("2d"),setEl=$("#set"),setPv=$("#setPv");
 let stream=null,looping=false;
 function toast(t,ms=1600){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),ms)}
 function showMsg(html,btn){const m=$("#msg");m.innerHTML="";const p=document.createElement("div");p.textContent=html;m.append(p);if(btn){const b=document.createElement("button");b.type="button";b.textContent=btn.label;b.addEventListener("click",btn.fn);m.append(b)}m.classList.add("on")}
@@ -255,11 +267,22 @@ function loop(){
       const s=Math.min(1,1280/Math.max(vw,vh)),w=Math.round(vw*s),h=Math.round(vh*s);
       if(pv.width!==w||pv.height!==h){pv.width=w;pv.height=h}
       pctx.drawImage(video,0,0,w,h);drawBoard(pctx,w,h,opts());
+      if(!setEl.hidden){if(setPv.width!==w||setPv.height!==h){setPv.width=w;setPv.height=h}setPv.getContext("2d").drawImage(pv,0,0)}
     }
     if(video.paused&&stream&&stream.active)video.play().catch(()=>{});
     requestAnimationFrame(draw);
   };
   draw();
+}
+function review(c){
+  return new Promise(res=>{
+    const k=Math.min(1,1280/Math.max(c.width,c.height)),t=document.createElement("canvas");t.width=Math.round(c.width*k);t.height=Math.round(c.height*k);t.getContext("2d").drawImage(c,0,0,t.width,t.height);
+    t.toBlob(b=>{
+      const el=$("#review"),u=URL.createObjectURL(b);el.querySelector("img").src=u;el.hidden=false;
+      const done=ok=>{el.hidden=true;URL.revokeObjectURL(u);$("#rvOk").onclick=$("#rvNg").onclick=null;res(ok)};
+      $("#rvOk").onclick=()=>done(true);$("#rvNg").onclick=()=>done(false);
+    },"image/jpeg",.85);
+  });
 }
 const toBlob=c=>new Promise(r=>c.toBlob(r,"image/jpeg",.92));
 async function finish(c,p,m){   // c=看板付き、p=看板なし（同じ瞬間のフレーム）
@@ -282,6 +305,7 @@ async function shoot(){
   if(navigator.vibrate)navigator.vibrate(25);
   await Promise.race([ensureFont(boardText()),new Promise(r=>setTimeout(r,1500))]);
   drawBoard(x,w,h,o);
+  if(S.confirm&&!(await review(c))){toast("撮り直してください");return}
   await finish(c,plain,meta);toast(`看板付き・看板なしの2枚を保存しました`);
 }
 /* カメラを直接開けない端末向け：標準カメラの写真にその場で看板を付ける */
@@ -330,7 +354,7 @@ function renderPresetList(){
 }
 function openSet(focusTitle){
   $("#kenmei").value=S.kenmei;$("#basho").value=S.basho;$("#title").value=S.title;
-  $("#size").value=S.size;$("#margin").value=S.margin;$("#showDate").checked=S.showDate;outs();
+  $("#size").value=S.size;$("#margin").value=S.margin;$("#showDate").checked=S.showDate;$("#confirmShot").checked=S.confirm;$("#dateMode").value=S.dateMode;$("#dateFixed").value=S.dateFixed;dateUi();outs();
   pressed("#pos button","p",S.pos);renderPresetList();
   $("#set").hidden=false;if(focusTitle)setTimeout(()=>$("#title").focus(),50);
 }
@@ -343,6 +367,10 @@ $("#pos").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)
 $("#size").addEventListener("input",e=>{S.size=+e.target.value;outs();persist()});
 $("#margin").addEventListener("input",e=>{S.margin=+e.target.value;outs();persist()});
 $("#showDate").addEventListener("change",e=>{S.showDate=e.target.checked;persist()});
+function dateUi(){const f=S.dateMode==="fixed";$("#dateFixed").hidden=!f;$("#dateNote").hidden=!f}
+$("#dateMode").addEventListener("change",e=>{S.dateMode=e.target.value;if(S.dateMode==="fixed"&&!S.dateFixed){S.dateFixed=ymd(new Date());$("#dateFixed").value=S.dateFixed}dateUi();persist()});
+$("#dateFixed").addEventListener("input",e=>{if(e.target.value){S.dateFixed=e.target.value;persist()}});
+$("#confirmShot").addEventListener("change",e=>{S.confirm=e.target.checked;persist()});
 $("#presetAdd").addEventListener("click",()=>{const v=$("#presetNew").value.trim();if(v&&!presets.includes(v)){presets.push(v);persist();ensureFont(v);renderPresetList();renderChips()}$("#presetNew").value=""});
 
 /* ---------- ギャラリー ---------- */
