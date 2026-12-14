@@ -46,7 +46,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .cloud{position:absolute;z-index:3;left:12px;top:calc(var(--sat) + 62px);background:#000b;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:12.5px}
 .cloud.err{color:var(--danger);border-color:var(--danger)}
 .cloud[hidden]{display:none}
-#toast{position:absolute;z-index:3;left:50%;bottom:calc(var(--sab) + 190px);transform:translateX(-50%);background:#000c;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+#toast{position:fixed;z-index:40;left:50%;bottom:calc(var(--sab) + 190px);transform:translateX(-50%);background:#000c;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1}
 
 @media (orientation:landscape) and (max-height:560px){
@@ -100,7 +100,11 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
 .cell .bd:empty{display:none}.cell .bd[data-s=done]{color:#7ee2b0}.cell .bd[data-s=error]{color:var(--danger)}
 .cell em{position:absolute;left:0;right:0;bottom:0;background:#000a;font-size:10.5px;font-style:normal;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
 .gal-f{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px calc(var(--sab) + 12px);border-top:1px solid var(--line)}
-.gal-f .btn{padding:12px 8px}
+.gal-f .btn{padding:12px 8px;background:#ffffff24;border-color:#ffffff59;color:#fff;font-weight:600}
+.gal-f .btn.pri{background:var(--accent);border-color:var(--accent);color:#06150e}
+.gal-f .btn.dng{color:var(--danger)}
+.gal-f .btn:active:not(:disabled){transform:scale(.97);filter:brightness(1.2)}
+.btn:disabled{opacity:.3}
 .sh-pv{width:100%;height:30vh;min-height:150px;object-fit:contain;background:#000;display:block;border-bottom:1px solid var(--line)}
 #review{position:fixed;inset:0;z-index:30;background:#000;display:flex;flex-direction:column}
 #review[hidden]{display:none}
@@ -501,14 +505,22 @@ $("#galShare").addEventListener("click",async()=>{
   try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});return}}catch(e){if(e&&e.name==="AbortError")return}
   for(const f of files){download(f,f.name);await new Promise(r=>setTimeout(r,350))}
 });
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 $("#galSaveFile").addEventListener("click",async()=>{
-  const list=target();
-  if(list.length===1){download(list[0].blob,list[0].name);return}
-  if(!window.JSZip){for(const i of list){download(i.blob,i.name);await new Promise(r=>setTimeout(r,350))}return}
+  const list=target();if(!list.length)return;
+  if(isIOS&&navigator.canShare){ // iPhoneは「画像を保存」「ファイルに保存」が共有メニュー内にある
+    const files=list.map(i=>new File([i.blob],i.name,{type:"image/jpeg"}));
+    try{if(navigator.canShare({files})){await navigator.share({files});toast("保存メニューを閉じました");return}}catch(e){if(e&&e.name==="AbortError")return}
+  }
+  if(list.length===1||!window.JSZip){
+    for(const i of list){download(i.blob,i.name);await new Promise(r=>setTimeout(r,350))}
+    toast(`${list.length}枚を保存しました（ダウンロード）`);return;
+  }
   const zp=new JSZip(),used=new Set();
   list.forEach(i=>{let n=i.name,k=2;while(used.has(n))n=i.name.replace(/\.jpg$/,`-${k++}.jpg`);used.add(n);zp.file((i.kind==="plain"?"看板なし/":"看板付き/")+n,i.blob)});
   const blob=await zp.generateAsync({type:"blob",compression:"STORE"}),d=new Date();
   download(blob,`看板付き写真_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}.zip`);
+  toast(`${list.length}枚をZIPで保存しました`);
 });
 $("#galDrive").addEventListener("click",async()=>{
   if(!driveReady()){toast("設定でドライブ連携を入れてください");$("#gal").hidden=true;openSet(false);return}
