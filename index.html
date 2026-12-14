@@ -114,6 +114,11 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
 #review p{margin:0;padding:calc(var(--sat) + 10px) 14px 6px;text-align:center;font-size:13px;color:var(--mute)}
 #viewer{position:fixed;inset:0;background:#000;z-index:20;display:flex;align-items:center;justify-content:center}
 #viewer[hidden]{display:none}
+#saveView{position:fixed;inset:0;z-index:25;background:#111;display:flex;flex-direction:column}
+#saveView[hidden]{display:none}
+.sv-h{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:calc(var(--sat) + 10px) 14px 10px;font-size:13px;border-bottom:1px solid var(--line)}
+.sv-b{flex:1;overflow:auto;padding:10px;-webkit-touch-callout:default}
+.sv-b img{display:block;width:100%;margin:0 0 12px;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
 #viewer img{max-width:100%;max-height:100%}
 </style>
 </head>
@@ -187,6 +192,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
 <div class="sheet" id="gal" hidden>
   <div class="sh-h"><button class="btn" id="galClose" type="button">← カメラ</button><strong id="galTitle">撮影済み</strong><button class="btn" id="galAll" type="button">全選択</button></div>
   <div class="sh-b"><div class="grid" id="grid"></div><p class="note" id="galEmpty" hidden>まだ写真がありません。</p></div>
+  <p class="note" id="galNote" style="margin:0;padding:8px 14px;display:none;border-top:1px solid var(--line)"></p>
   <div class="gal-f">
     <button class="btn" id="galSaveFile" type="button">保存</button>
     <button class="btn" id="galShare" type="button">共有</button>
@@ -195,6 +201,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
   </div>
 </div>
 <div id="review" hidden><p>この内容で保存します（看板なしの写真も同時に保存）</p><img alt=""><div class="rv-b"><button class="btn" id="rvNg" type="button">撮り直し</button><button class="btn pri" id="rvOk" type="button">保存する</button></div></div>
+<div id="saveView" hidden><div class="sv-h"><span>写真を<b>長押し</b>→「“写真”に追加」で保存できます</span><button class="btn" id="svClose" type="button">閉じる</button></div><div class="sv-b" id="svBody"></div></div>
 <div id="viewer" hidden><img alt=""></div>
 <input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
 
@@ -427,11 +434,14 @@ $("#presetAdd").addEventListener("click",()=>{const v=$("#presetNew").value.trim
 /* ---------- ドライブへの自動アップ（Google Apps Script の受け口へ送信） ---------- */
 const driveReady=()=>(/^https:\/\//.test(S.driveUrl||"")||/^http:\/\/localhost/.test(S.driveUrl||""))&&!!S.driveKey;
 async function driveCall(body){
-  const res=await fetch(S.driveUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({key:S.driveKey},body)),redirect:"follow"});
-  return await res.json();
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),90000);
+  try{
+    const res=await fetch(S.driveUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({key:S.driveKey},body)),redirect:"follow",signal:ac.signal});
+    return await res.json();
+  }finally{clearTimeout(tm)}
 }
 const toB64=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]);fr.onerror=()=>rej(fr.error);fr.readAsDataURL(blob)});
-let upBusy=false;
+let upBusy=false,lastErr="";
 async function uploadPending(){
   if(upBusy||!driveReady())return;upBusy=true;
   try{
@@ -441,14 +451,16 @@ async function uploadPending(){
         const j=await driveCall({name:r.name,mime:"image/jpeg",data:await toB64(r.blob)});
         if(!j.ok)throw new Error(j.error||"error");
         r.drive="done";
-      }catch(e){r.drive="error";if(!navigator.onLine)break}
+      }catch(e){r.drive="error";lastErr=(e&&e.name==="AbortError")?"時間切れ":String(e&&e.message||e);if(!navigator.onLine)break}
       await putShot(r);setBadge(r);await refreshBadge();
     }
     const left=(await listShots()).filter(r=>r.drive==="error").length;
-    if(todo.length&&!left)toast("施工事例フォルダに追加しました");
+    if(todo.length&&!left)gnote("✓ 施工事例フォルダに追加しました");
+    else if(left)gnote("✗ 追加できませんでした（"+lastErr+"）。もう一度押すと再送します");
   }finally{upBusy=false}
 }
 $("#cloud").addEventListener("click",async()=>{for(const r of await listShots())if(r.drive==="error"){r.drive="queued";await putShot(r)}await refreshBadge();uploadPending()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)uploadPending()});
 window.addEventListener("online",()=>{(async()=>{for(const r of await listShots())if(r.drive==="error"){r.drive="queued";await putShot(r)}uploadPending()})()});
 const badgeText=r=>r.drive==="done"?"☁✓":r.drive==="queued"?"☁…":r.drive==="error"?"☁!":"";
 const cells=new Map();
@@ -489,6 +501,10 @@ function galUi(){
   $("#galDel").disabled=!n;$("#galSaveFile").disabled=!t;$("#galShare").disabled=!t;$("#galDrive").disabled=!t;
   $("#galAll").textContent=n===t&&t?"選択解除":"全選択";
 }
+let gnT=0;
+function gnote(t,ms=9000){const e=$("#galNote");e.textContent=t;e.style.display="block";clearTimeout(gnT);gnT=setTimeout(()=>{e.style.display="none"},ms);toast(t)}
+function showSaveView(list){const b=$("#svBody");b.textContent="";list.forEach(i=>{const im=document.createElement("img");im.src=URL.createObjectURL(i.blob);im.alt=i.name;b.append(im)});$("#saveView").hidden=false}
+$("#svClose").addEventListener("click",()=>{$("#saveView").hidden=true;$("#svBody").textContent=""});
 const target=()=>picked.size?items.filter(i=>picked.has(i.id)):items;
 function view(u){const v=$("#viewer");v.querySelector("img").src=u;v.hidden=false}
 $("#viewer").addEventListener("click",()=>{$("#viewer").hidden=true});
@@ -501,33 +517,44 @@ $("#galDel").addEventListener("click",async()=>{
 });
 function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 $("#galShare").addEventListener("click",async()=>{
-  const files=target().map(i=>new File([i.blob],i.name,{type:"image/jpeg"}));
-  try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});return}}catch(e){if(e&&e.name==="AbortError")return}
-  for(const f of files){download(f,f.name);await new Promise(r=>setTimeout(r,350))}
+  const list=target();if(!list.length)return;
+  gnote("共有を開いています…");
+  try{
+    const files=list.map(i=>new File([i.blob],i.name,{type:"image/jpeg"}));
+    if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});gnote("共有メニューを閉じました",3000);return}
+    gnote("この端末では共有メニューが使えません。「保存」から長押しで保存してください");
+  }catch(e){if(e&&e.name==="AbortError"){gnote("キャンセルしました",2500);return}gnote("共有できませんでした（"+(e&&e.name||"")+" "+(e&&e.message||"")+"）")}
 });
 const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
 $("#galSaveFile").addEventListener("click",async()=>{
   const list=target();if(!list.length)return;
-  if(isIOS&&navigator.canShare){ // iPhoneは「画像を保存」「ファイルに保存」が共有メニュー内にある
-    const files=list.map(i=>new File([i.blob],i.name,{type:"image/jpeg"}));
-    try{if(navigator.canShare({files})){await navigator.share({files});toast("保存メニューを閉じました");return}}catch(e){if(e&&e.name==="AbortError")return}
-  }
-  if(list.length===1||!window.JSZip){
-    for(const i of list){download(i.blob,i.name);await new Promise(r=>setTimeout(r,350))}
-    toast(`${list.length}枚を保存しました（ダウンロード）`);return;
-  }
-  const zp=new JSZip(),used=new Set();
-  list.forEach(i=>{let n=i.name,k=2;while(used.has(n))n=i.name.replace(/\.jpg$/,`-${k++}.jpg`);used.add(n);zp.file((i.kind==="plain"?"看板なし/":"看板付き/")+n,i.blob)});
-  const blob=await zp.generateAsync({type:"blob",compression:"STORE"}),d=new Date();
-  download(blob,`看板付き写真_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}.zip`);
-  toast(`${list.length}枚をZIPで保存しました`);
+  gnote("保存しています…");
+  try{
+    if(isIOS){ // iPhone：共有メニューの「画像を保存」。使えない場合は長押し保存の画面
+      const files=list.map(i=>new File([i.blob],i.name,{type:"image/jpeg"}));
+      try{if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});gnote("保存メニューを閉じました。保存されていない場合は、もう一度押して「画像を保存」を選んでください",6000);return}}
+      catch(e){if(e&&e.name==="AbortError"){gnote("キャンセルしました",2500);return}}
+      showSaveView(list);gnote("写真を長押しして保存してください",4000);return;
+    }
+    if(list.length===1||!window.JSZip){
+      for(const i of list){download(i.blob,i.name);await new Promise(r=>setTimeout(r,350))}
+      gnote(`${list.length}枚を保存しました（ダウンロード）`,4000);return;
+    }
+    const zp=new JSZip(),used=new Set();
+    list.forEach(i=>{let n=i.name,k=2;while(used.has(n))n=i.name.replace(/\.jpg$/,`-${k++}.jpg`);used.add(n);zp.file((i.kind==="plain"?"看板なし/":"看板付き/")+n,i.blob)});
+    const blob=await zp.generateAsync({type:"blob",compression:"STORE"}),d=new Date();
+    download(blob,`看板付き写真_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}.zip`);
+    gnote(`${list.length}枚をZIPで保存しました`,4000);
+  }catch(e){gnote("保存できませんでした（"+(e&&e.message||e)+"）")}
 });
 $("#galDrive").addEventListener("click",async()=>{
-  if(!driveReady()){toast("設定でドライブ連携を入れてください");$("#gal").hidden=true;openSet(false);return}
-  let n=0;
-  for(const r of target()){if(r.drive!=="done"){r.drive="queued";await putShot(r);setBadge(r);n++}}
-  if(!n){toast("選んだ写真は追加済みです");return}
-  toast(`${n}枚をフォルダに追加しています…`);await refreshBadge();uploadPending();
+  try{
+    if(!driveReady()){gnote("ドライブ連携が未設定です。管理者から届いた設定用リンクを開いてください");return}
+    let n=0;
+    for(const r of target()){if(r.drive!=="done"){r.drive="queued";await putShot(r);setBadge(r);n++}}
+    if(!n){gnote("選んだ写真は追加済みです",4000);return}
+    gnote(`${n}枚をフォルダに追加しています…（通信状況により時間がかかります）`,20000);await refreshBadge();uploadPending();
+  }catch(e){gnote("追加できませんでした（"+(e&&e.message||e)+"）")}
 });
 
 /* ---------- 起動 ---------- */
