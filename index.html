@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>看板カメラ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--accent:#2fa874;--ink:#f2f4f2;--mute:#a4aea8;--line:#ffffff26;--panel:#181b1a;--danger:#ff8a80;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.5 "Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Meiryo",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+#cam{position:fixed;inset:0;background:#000}
+#pv{position:absolute;left:0;right:0;top:calc(var(--sat) + 62px);bottom:calc(var(--sab) + 172px);width:100%;height:calc(100% - var(--sat) - var(--sab) - 234px);object-fit:contain;background:#000;z-index:1}
+#video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;z-index:0;pointer-events:none}
+.top{position:absolute;left:0;right:0;top:0;padding:calc(var(--sat) + 10px) 12px 10px;display:flex;gap:8px;align-items:center;background:#000;z-index:2}
+.pill{flex:1;min-width:0;text-align:left;background:#0008;border:1px solid var(--line);border-radius:999px;padding:7px 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.ic{width:42px;height:42px;border-radius:50%;background:#0008;border:1px solid var(--line);font-size:19px;flex:0 0 auto;display:grid;place-items:center;padding:0}
+.bot{position:absolute;left:0;right:0;bottom:0;padding:12px 0 calc(var(--sab) + 12px);background:#000;z-index:2}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:0 12px 14px;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:#0009;border-radius:999px;padding:7px 14px;font-size:14px;white-space:nowrap}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#06150e;font-weight:700}
+.shutrow{display:flex;align-items:center;justify-content:space-between;padding:0 26px}
+#btnShot{width:78px;height:78px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px #000;padding:0}
+#btnShot:active{transform:scale(.93);background:#ddd}
+#btnShot:disabled{opacity:.35}
+#btnGal{position:relative;width:56px;height:56px;border-radius:10px;border:2px solid #fff8;background:#222 center/cover;padding:0;overflow:visible}
+#btnGal b{position:absolute;right:-8px;top:-8px;min-width:22px;height:22px;border-radius:11px;background:var(--accent);color:#06150e;font-size:12px;display:grid;place-items:center;padding:0 5px}
+#btnFlip{width:56px;height:56px;border-radius:50%;background:#0008;border:1px solid var(--line);font-size:22px;padding:0}
+#flash{z-index:4;position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#flash.go{animation:fl .22s ease-out}
+@keyframes fl{from{opacity:.85}to{opacity:0}}
+#msg{z-index:3;position:absolute;left:20px;right:20px;top:50%;transform:translateY(-50%);text-align:center;color:var(--ink);display:none}
+#msg.on{display:block}
+#msg button{margin-top:12px;background:var(--accent);color:#06150e;border:0;border-radius:10px;padding:11px 18px;font-weight:700}
+#toast{position:absolute;z-index:3;left:50%;bottom:calc(var(--sab) + 190px);transform:translateX(-50%);background:#000c;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+#toast.on{opacity:1}
+
+.sheet{position:fixed;inset:0;background:var(--panel);z-index:10;display:flex;flex-direction:column}
+.sheet[hidden]{display:none}
+.sh-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(var(--sat) + 10px) 14px 10px;border-bottom:1px solid var(--line)}
+.sh-h strong{font-size:16px}
+.sh-b{flex:1;overflow:auto;padding:14px 14px calc(var(--sab) + 24px)}
+.btn{border:1px solid var(--line);background:#ffffff12;border-radius:10px;padding:9px 14px;font-size:14px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#06150e;font-weight:700}
+.btn.dng{color:var(--danger)}
+.btn:disabled{opacity:.4}
+h3{font-size:12px;letter-spacing:.08em;color:var(--mute);margin:22px 0 8px;font-weight:600}
+h3:first-child{margin-top:0}
+label.f{display:block;margin-bottom:12px}
+label.f span{display:block;font-size:12.5px;color:var(--mute);margin-bottom:4px}
+input[type=text],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#ffffff0f;color:var(--ink);font:inherit}
+textarea{min-height:64px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
+.row{display:flex;align-items:center;gap:10px}
+.sw{display:flex;gap:8px}
+.sw button{flex:1;height:38px;border-radius:9px;border:2px solid var(--line);color:#fff;font-size:12.5px}
+.sw button[aria-pressed=true]{border-color:#fff}
+.pos{display:grid;grid-template-columns:repeat(2,48px);gap:5px}
+.pos button{height:32px;border:1px solid var(--line);background:#ffffff12;border-radius:7px}
+.pos button[aria-pressed=true]{background:var(--accent);border-color:var(--accent)}
+.rg{display:grid;grid-template-columns:48px minmax(0,1fr) 42px;gap:8px;align-items:center;margin-bottom:6px;font-size:13px}
+.rg input{width:100%;min-width:0}.rg output{text-align:right;color:var(--mute)}
+.pl{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pl .chip{background:#ffffff12}.pl .chip::after{content:" ×";color:var(--danger)}
+.note{font-size:12.5px;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.cell{position:relative;aspect-ratio:4/3;background:#000 center/cover no-repeat;border-radius:6px;border:2px solid transparent;padding:0;overflow:hidden}
+.cell.sel{border-color:var(--accent)}
+.cell i{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:50%;background:#0008;border:2px solid #fff;display:grid;place-items:center;font-style:normal;font-size:13px;color:#06150e}
+.cell.sel i{background:var(--accent);border-color:var(--accent)}
+.cell em{position:absolute;left:0;right:0;bottom:0;background:#000a;font-size:10.5px;font-style:normal;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.gal-f{display:flex;gap:8px;padding:10px 14px calc(var(--sab) + 12px);border-top:1px solid var(--line);flex-wrap:wrap}
+.gal-f .btn{flex:1;min-width:96px}
+#viewer{position:fixed;inset:0;background:#000;z-index:20;display:flex;align-items:center;justify-content:center}
+#viewer[hidden]{display:none}
+#viewer img{max-width:100%;max-height:100%}
+</style>
+</head>
+<body>
+<div id="cam">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="pv"></canvas>
+  <div id="msg"></div>
+  <div class="top">
+    <button class="pill" id="btnInfo" type="button"></button>
+    <button class="ic" id="btnSet" type="button" aria-label="設定">⚙</button>
+  </div>
+  <div id="toast" role="status"></div>
+  <div class="bot">
+    <div id="chips"></div>
+    <div class="shutrow">
+      <button id="btnGal" type="button" aria-label="撮影した写真"><b id="cnt">0</b></button>
+      <button id="btnShot" type="button" aria-label="撮影" disabled></button>
+      <button id="btnFlip" type="button" aria-label="カメラ切替">⟲</button>
+    </div>
+  </div>
+  <div id="flash"></div>
+</div>
+
+<!-- 設定 -->
+<div class="sheet" id="set" hidden>
+  <div class="sh-h"><strong>設定</strong><button class="btn pri" id="setClose" type="button">完了</button></div>
+  <div class="sh-b">
+    <h3>いまの工種（看板の中央に入ります）</h3>
+    <label class="f"><textarea id="title" placeholder="例：高圧洗浄（改行で2行）"></textarea></label>
+    <h3>工事情報</h3>
+    <label class="f"><span>工事件名</span><input type="text" id="kenmei" placeholder="例：町田市　和田様邸" autocomplete="off"></label>
+    <label class="f"><span>工事場所</span><input type="text" id="basho" placeholder="空欄でもOK" autocomplete="off"></label>
+    <h3>看板のデザイン</h3>
+    <div class="row" style="align-items:flex-start;gap:18px">
+      <div><div class="note" style="margin-bottom:4px">位置</div>
+        <div class="pos" id="pos">
+          <button type="button" data-p="tl" aria-label="左上" aria-pressed="false"></button>
+          <button type="button" data-p="tr" aria-label="右上" aria-pressed="false"></button>
+          <button type="button" data-p="bl" aria-label="左下" aria-pressed="false"></button>
+          <button type="button" data-p="br" aria-label="右下" aria-pressed="true"></button>
+        </div></div>
+      <div style="flex:1;min-width:0">
+        <label class="rg"><span>大きさ</span><input type="range" id="size" min="20" max="50"><output id="sizeO"></output></label>
+        <label class="rg"><span>余白</span><input type="range" id="margin" min="0" max="5" step="0.5"><output id="marginO"></output></label>
+      </div>
+    </div>
+    <label class="row" style="margin-top:10px"><input type="checkbox" id="showDate"> 看板に撮影日を入れる</label>
+    <h3>工種の候補</h3>
+    <div class="row"><input type="text" id="presetNew" placeholder="新しい候補を追加" autocomplete="off"><button class="btn" id="presetAdd" type="button">追加</button></div>
+    <div class="pl" id="presetList"></div>
+    <p class="note">候補をタップすると削除できます。</p>
+    <h3>保存</h3>
+    <p class="note">撮影した写真はこの端末のブラウザ内に保存され、後から看板の内容は変更できません（工事写真の改ざん防止のため）。間違えたら削除して撮り直してください。ブラウザのデータを消すと写真も消えるので、こまめに「写真アプリに保存」してください。</p>
+  </div>
+</div>
+
+<!-- ギャラリー -->
+<div class="sheet" id="gal" hidden>
+  <div class="sh-h"><button class="btn" id="galClose" type="button">← カメラ</button><strong id="galTitle">撮影済み</strong><button class="btn" id="galAll" type="button">全選択</button></div>
+  <div class="sh-b"><div class="grid" id="grid"></div><p class="note" id="galEmpty" hidden>まだ写真がありません。</p></div>
+  <div class="gal-f">
+    <button class="btn pri" id="galSave" type="button">写真に保存・共有</button>
+    <button class="btn" id="galZip" type="button">ZIP</button>
+    <button class="btn dng" id="galDel" type="button">削除</button>
+  </div>
+</div>
+<div id="viewer" hidden><img alt=""></div>
+<input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+<script>
+(()=>{
+"use strict";
+const $=s=>document.querySelector(s);
+const FONT='"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif';
+const THEMES={green:{bg:"#025C39",fg:"#fff"},black:{bg:"#1d1f1e",fg:"#fff"},navy:{bg:"#12306b",fg:"#fff"},white:{bg:"#fff",fg:"#111"}};
+const DEFAULT_PRESETS=["施工前","足場","高圧洗浄","下地処理","シーリング","養生","下塗り","中塗り","上塗り","付帯部塗装","完工"];
+const S={kenmei:"",basho:"",title:"",theme:"green",pos:"br",size:34,margin:0,showDate:true,facing:"environment"};
+let presets=DEFAULT_PRESETS.slice();
+try{Object.assign(S,JSON.parse(localStorage.getItem("kc-settings")||"{}"));S.theme="green";const p=JSON.parse(localStorage.getItem("kc-presets")||"null");if(Array.isArray(p)&&p.length)presets=p}catch(e){}
+const persist=()=>{try{localStorage.setItem("kc-settings",JSON.stringify(S));localStorage.setItem("kc-presets",JSON.stringify(presets))}catch(e){}};
+const z=n=>String(n).padStart(2,"0");
+const ymd=d=>`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`;
+const clean=s=>(s||"").replace(/[^\p{L}\p{N} ._-]/gu,"").trim();
+
+/* ---------- フォント ---------- */
+const loaded=new Set();
+function ensureFont(text){
+  const miss=[...new Set(text)].filter(c=>!loaded.has(c)&&c.trim());
+  if(!miss.length||!document.fonts)return Promise.resolve();
+  const t=miss.join("");miss.forEach(c=>loaded.add(c));
+  return Promise.all([document.fonts.load('500 40px "M PLUS Rounded 1c"',t),document.fonts.load('700 40px "M PLUS Rounded 1c"',t)]).catch(()=>{});
+}
+const boardText=()=>"工事件名工事場所0123456789/"+S.kenmei+S.basho+S.title+presets.join("");
+
+/* ---------- 看板描画（サンプル写真から採寸） ---------- */
+function fit(ctx,text,weight,size,maxW,minSize){let s=size;ctx.font=`${weight} ${s}px ${FONT}`;while(ctx.measureText(text).width>maxW&&s>minSize){s*=.94;ctx.font=`${weight} ${s}px ${FONT}`}return s}
+function drawBoard(ctx,W,H,o){
+  const th=THEMES[o.theme]||THEMES.green;
+  const bw=W*o.size/100,bh=bw*.75,mg=W*o.margin/100;
+  const x=o.pos[1]==="r"?W-bw-mg:mg,y=o.pos[0]==="b"?H-bh-mg:mg;
+  const m=.015*bw,rh=.104*bw,lw=Math.max(1,.005*bw);
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle=th.bg;ctx.fillRect(0,0,bw,bh);
+  if(o.theme==="white"){ctx.strokeStyle="#00000055";ctx.lineWidth=Math.max(1,.003*bw);ctx.strokeRect(0,0,bw,bh)}
+  ctx.strokeStyle=th.fg;ctx.fillStyle=th.fg;ctx.lineWidth=lw;
+  const L=m,R=bw-m,T=m,B=bh-m,r1=T+rh,r2=T+2*rh,cx=.25*bw;
+  ctx.strokeRect(L,T,R-L,B-T);
+  ctx.beginPath();ctx.moveTo(L,r1);ctx.lineTo(R,r1);ctx.moveTo(L,r2);ctx.lineTo(R,r2);ctx.moveTo(cx,T);ctx.lineTo(cx,r2);ctx.stroke();
+  ctx.textBaseline="middle";ctx.textAlign="center";
+  for(const [t,cy] of [["工事件名",(T+r1)/2],["工事場所",(r1+r2)/2]]){fit(ctx,t,500,.05*bw,cx-L-.02*bw,8);ctx.fillText(t,(L+cx)/2,cy+.002*bw)}
+  ctx.textAlign="left";
+  for(const [t,cy] of [[o.kenmei,(T+r1)/2],[o.basho,(r1+r2)/2]]){if(!t)continue;fit(ctx,t,500,.05*bw,R-cx-.04*bw,8);ctx.fillText(t,cx+.022*bw,cy+.002*bw)}
+  const lines=(o.title||"").split("\n").map(s=>s.trim()).filter(Boolean).slice(0,3);
+  if(lines.length){
+    const areaH=B-r2,areaW=R-L-.06*bw;
+    let size=Math.min(.105*bw,areaH*.8/(lines.length+(lines.length-1)*.25));
+    for(const ln of lines){ctx.font=`700 ${size}px ${FONT}`;while(ctx.measureText(ln).width>areaW&&size>8){size*=.95;ctx.font=`700 ${size}px ${FONT}`}}
+    const lh=size*1.25,top=(r2+B)/2-(lh*(lines.length-1))/2;
+    ctx.textAlign="center";ctx.font=`700 ${size}px ${FONT}`;
+    lines.forEach((ln,i)=>ctx.fillText(ln,(L+R)/2,top+i*lh));
+  }
+  if(o.showDate&&o.date){ctx.textAlign="right";ctx.textBaseline="alphabetic";ctx.font=`500 ${.03*bw}px ${FONT}`;ctx.fillText(o.date.replace(/-/g,"/"),R-.018*bw,B-.016*bw)}
+  ctx.restore();
+}
+const opts=()=>({theme:S.theme,pos:S.pos,size:S.size,margin:S.margin,showDate:S.showDate,kenmei:S.kenmei,basho:S.basho,title:S.title,date:ymd(new Date())});
+
+/* ---------- 保存先：IndexedDB ---------- */
+let dbp=null;
+const db=()=>dbp||(dbp=new Promise((res,rej)=>{
+  const r=indexedDB.open("kanban-cam",1);
+  r.onupgradeneeded=()=>r.result.createObjectStore("shots",{keyPath:"id",autoIncrement:true});
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+}));
+const tx=async(mode,fn)=>{const d=await db();return new Promise((res,rej)=>{const t=d.transaction("shots",mode),st=t.objectStore("shots"),rq=fn(st);t.oncomplete=()=>res(rq&&rq.result);t.onerror=()=>rej(t.error)})};
+const dbAdd=r=>tx("readwrite",s=>s.add(r));
+const dbAll=()=>tx("readonly",s=>s.getAll());
+const dbDel=id=>tx("readwrite",s=>s.delete(id));
+let mem=[];   // IndexedDBが使えない場合の代替（このタブの間だけ）
+let useMem=false;
+async function listShots(){try{return useMem?mem:await dbAll()}catch(e){useMem=true;return mem}}
+async function addShot(r){try{if(useMem)throw 0;await dbAdd(r)}catch(e){useMem=true;r.id=Date.now()+Math.random();mem.push(r)}}
+async function delShot(id){try{if(useMem){mem=mem.filter(r=>r.id!==id)}else await dbDel(id)}catch(e){}}
+
+/* ---------- カメラ ---------- */
+const video=$("#video"),pv=$("#pv"),pctx=pv.getContext("2d");
+let stream=null,looping=false;
+function toast(t,ms=1600){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),ms)}
+function showMsg(html,btn){const m=$("#msg");m.innerHTML="";const p=document.createElement("div");p.textContent=html;m.append(p);if(btn){const b=document.createElement("button");b.type="button";b.textContent=btn.label;b.addEventListener("click",btn.fn);m.append(b)}m.classList.add("on")}
+async function startCam(){
+  $("#msg").classList.remove("on");
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    showMsg("このページではカメラを直接使えません（https:// で開く必要があります）。標準カメラで撮影しても、看板は自動で付きます。",{label:"カメラで撮影",fn:()=>$("#fileCam").click()});return;
+  }
+  try{
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:S.facing},width:{ideal:4032},height:{ideal:3024}}});
+    video.srcObject=stream;await video.play().catch(()=>{});
+    $("#btnShot").disabled=false;
+    if(!looping){looping=true;loop()}
+  }catch(e){
+    $("#btnShot").disabled=true;
+    showMsg(e&&e.name==="NotAllowedError"?"カメラの使用が許可されていません。ブラウザの設定でカメラを許可してから、もう一度お試しください。":"カメラを開始できませんでした。（"+(e&&e.name||e)+"）",{label:"もう一度",fn:startCam});
+  }
+}
+function loop(){
+  const draw=()=>{
+    const vw=video.videoWidth,vh=video.videoHeight;
+    if(vw&&!$("#cam").hidden){
+      const s=Math.min(1,1280/Math.max(vw,vh)),w=Math.round(vw*s),h=Math.round(vh*s);
+      if(pv.width!==w||pv.height!==h){pv.width=w;pv.height=h}
+      pctx.drawImage(video,0,0,w,h);drawBoard(pctx,w,h,opts());
+    }
+    if(video.paused&&stream&&stream.active)video.play().catch(()=>{});
+    requestAnimationFrame(draw);
+  };
+  draw();
+}
+const toBlob=c=>new Promise(r=>c.toBlob(r,"image/jpeg",.92));
+async function finish(c,p,m){   // c=看板付き、p=看板なし（同じ瞬間のフレーム）
+  const now=new Date();
+  const stamp=`${now.getFullYear()}${z(now.getMonth()+1)}${z(now.getDate())}_${z(now.getHours())}${z(now.getMinutes())}${z(now.getSeconds())}`;
+  const base=[clean(m.kenmei),clean((m.title||"").split("\n")[0]),stamp].filter(Boolean).join("_");
+  const [bw,bp]=await Promise.all([toBlob(c),toBlob(p)]);
+  await addShot({blob:bp,name:base+"_看板なし.jpg",kind:"plain",title:m.title,kenmei:m.kenmei,ts:now.getTime()});
+  await addShot({blob:bw,name:base+"_看板付.jpg",kind:"with",title:m.title,kenmei:m.kenmei,ts:now.getTime()});
+  refreshBadge();
+}
+const copyCanvas=c=>{const p=document.createElement("canvas");p.width=c.width;p.height=c.height;p.getContext("2d").drawImage(c,0,0);return p};
+async function shoot(){
+  if(!video.videoWidth)return;
+  let w=video.videoWidth,h=video.videoHeight;const lim=16e6;
+  if(w*h>lim){const s=Math.sqrt(lim/(w*h));w=Math.floor(w*s);h=Math.floor(h*s)}
+  const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");
+  x.drawImage(video,0,0,w,h);const plain=copyCanvas(c);const o=opts(),meta={title:S.title,kenmei:S.kenmei};   // シャッターを押した瞬間のフレームと入力内容を確定
+  const f=$("#flash");f.classList.remove("go");void f.offsetWidth;f.classList.add("go");
+  if(navigator.vibrate)navigator.vibrate(25);
+  await Promise.race([ensureFont(boardText()),new Promise(r=>setTimeout(r,1500))]);
+  drawBoard(x,w,h,o);
+  await finish(c,plain,meta);toast(`看板付き・看板なしの2枚を保存しました`);
+}
+/* カメラを直接開けない端末向け：標準カメラの写真にその場で看板を付ける */
+$("#fileCam").addEventListener("change",async e=>{
+  const files=[...e.target.files];e.target.value="";
+  await ensureFont(boardText());
+  for(const f of files){
+    try{
+      const bmp=await createImageBitmap(f);let w=bmp.width,h=bmp.height;const lim=16e6;
+      if(w*h>lim){const s=Math.sqrt(lim/(w*h));w=Math.floor(w*s);h=Math.floor(h*s)}
+      const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");
+      x.drawImage(bmp,0,0,w,h);const plain=copyCanvas(c);drawBoard(x,w,h,opts());await finish(c,plain);
+    }catch(err){toast("読み込めない画像がありました")}
+  }
+  toast("看板付き・看板なしの2枚を保存しました");
+});
+$("#btnShot").addEventListener("click",shoot);
+$("#btnFlip").addEventListener("click",()=>{S.facing=S.facing==="environment"?"user":"environment";persist();startCam()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&(!stream||!stream.active))startCam()});
+
+/* ---------- 画面：チップ・ヘッダー ---------- */
+function renderChips(){
+  const box=$("#chips");box.textContent="";
+  presets.forEach(t=>{
+    const b=document.createElement("button");b.type="button";b.className="chip"+(S.title===t?" on":"");b.textContent=t;
+    b.addEventListener("click",()=>{S.title=t;persist();ensureFont(t);renderChips();renderInfo()});box.append(b);
+  });
+  const o=document.createElement("button");o.type="button";o.className="chip";o.textContent="✎ 入力";o.addEventListener("click",()=>openSet(true));box.append(o);
+  const on=box.querySelector(".on");if(on)on.scrollIntoView({inline:"center",block:"nearest"});
+}
+function renderInfo(){$("#btnInfo").textContent=(S.kenmei||"工事件名を入力")+"　／　"+((S.title||"").replace(/\n/g," ")||"工種を選択")}
+async function refreshBadge(){
+  const l=await listShots();$("#cnt").textContent=l.length;
+  const g=$("#btnGal");
+  if(g._u){URL.revokeObjectURL(g._u);g._u=null}
+  if(l.length){g._u=URL.createObjectURL(l[l.length-1].blob);g.style.backgroundImage=`url(${g._u})`}else g.style.backgroundImage="none";
+}
+$("#btnInfo").addEventListener("click",()=>openSet(false));
+$("#btnSet").addEventListener("click",()=>openSet(false));
+
+/* ---------- 設定 ---------- */
+function pressed(sel,attr,val){document.querySelectorAll(sel).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset[attr]===val)))}
+function renderPresetList(){
+  const box=$("#presetList");box.textContent="";
+  presets.forEach((t,i)=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=t;b.addEventListener("click",()=>{presets.splice(i,1);persist();renderPresetList();renderChips()});box.append(b)});
+}
+function openSet(focusTitle){
+  $("#kenmei").value=S.kenmei;$("#basho").value=S.basho;$("#title").value=S.title;
+  $("#size").value=S.size;$("#margin").value=S.margin;$("#showDate").checked=S.showDate;outs();
+  pressed("#pos button","p",S.pos);renderPresetList();
+  $("#set").hidden=false;if(focusTitle)setTimeout(()=>$("#title").focus(),50);
+}
+const outs=()=>{$("#sizeO").textContent=S.size+"%";$("#marginO").textContent=S.margin+"%"};
+$("#setClose").addEventListener("click",()=>{$("#set").hidden=true;renderChips();renderInfo()});
+$("#kenmei").addEventListener("input",e=>{S.kenmei=e.target.value;persist();ensureFont(S.kenmei)});
+$("#basho").addEventListener("input",e=>{S.basho=e.target.value;persist();ensureFont(S.basho)});
+$("#title").addEventListener("input",e=>{S.title=e.target.value;persist();ensureFont(S.title)});
+$("#pos").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;S.pos=b.dataset.p;pressed("#pos button","p",S.pos);persist()});
+$("#size").addEventListener("input",e=>{S.size=+e.target.value;outs();persist()});
+$("#margin").addEventListener("input",e=>{S.margin=+e.target.value;outs();persist()});
+$("#showDate").addEventListener("change",e=>{S.showDate=e.target.checked;persist()});
+$("#presetAdd").addEventListener("click",()=>{const v=$("#presetNew").value.trim();if(v&&!presets.includes(v)){presets.push(v);persist();ensureFont(v);renderPresetList();renderChips()}$("#presetNew").value=""});
+
+/* ---------- ギャラリー ---------- */
+let items=[],picked=new Set(),urls=[],delArm=false;
+async function openGal(){
+  $("#gal").hidden=false;await renderGal();
+}
+async function renderGal(){
+  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+  items=(await listShots()).slice().reverse();
+  const g=$("#grid");g.textContent="";
+  items.forEach(it=>{
+    const b=document.createElement("button");b.type="button";b.className="cell"+(picked.has(it.id)?" sel":"");
+    const u=URL.createObjectURL(it.blob);urls.push(u);b.style.backgroundImage=`url(${u})`;
+    const i=document.createElement("i");i.textContent=picked.has(it.id)?"✓":"";
+    const em=document.createElement("em");em.textContent=(it.kind==="plain"?"看板なし":"看板付")+"　"+((it.title||"").replace(/\n/g," ")||"工種なし");
+    b.append(i,em);
+    let timer=null,long=false;
+    b.addEventListener("pointerdown",()=>{long=false;timer=setTimeout(()=>{long=true;view(u)},450)});
+    ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>clearTimeout(timer)));
+    b.addEventListener("click",()=>{if(long)return;picked.has(it.id)?picked.delete(it.id):picked.add(it.id);b.classList.toggle("sel");i.textContent=picked.has(it.id)?"✓":"";galUi()});
+    g.append(b);
+  });
+  $("#galEmpty").hidden=items.length>0;galUi();
+}
+function galUi(){
+  const n=picked.size,t=items.length;
+  $("#galTitle").textContent=n?`${n}枚を選択中`:`撮影済み ${t}枚`;
+  $("#galSave").textContent=n?`選択した${n}枚を保存・共有`:"すべて写真に保存・共有";
+  $("#galZip").textContent=n?"選択をZIP":"全部ZIP";
+  $("#galDel").textContent=delArm?"本当に削除":"削除";
+  $("#galDel").disabled=!n;$("#galSave").disabled=!t;$("#galZip").disabled=!t;
+  $("#galAll").textContent=n===t&&t?"選択解除":"全選択";
+}
+const target=()=>picked.size?items.filter(i=>picked.has(i.id)):items;
+function view(u){const v=$("#viewer");v.querySelector("img").src=u;v.hidden=false}
+$("#viewer").addEventListener("click",()=>{$("#viewer").hidden=true});
+$("#galClose").addEventListener("click",()=>{$("#gal").hidden=true;picked.clear();delArm=false;refreshBadge()});
+$("#galAll").addEventListener("click",()=>{if(picked.size===items.length)picked.clear();else items.forEach(i=>picked.add(i.id));renderGal()});
+$("#btnGal").addEventListener("click",openGal);
+$("#galDel").addEventListener("click",async()=>{
+  if(!delArm){delArm=true;galUi();setTimeout(()=>{delArm=false;galUi()},3500);return}
+  for(const id of [...picked])await delShot(id);picked.clear();delArm=false;await renderGal();
+});
+function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$("#galSave").addEventListener("click",async()=>{
+  const list=target(),files=list.map(i=>new File([i.blob],i.name,{type:"image/jpeg"}));
+  try{
+    if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});return}
+  }catch(e){if(e&&e.name==="AbortError")return}
+  for(const f of files){download(f,f.name);await new Promise(r=>setTimeout(r,350))}
+});
+$("#galZip").addEventListener("click",async()=>{
+  const list=target();
+  if(!window.JSZip){for(const i of list){download(i.blob,i.name);await new Promise(r=>setTimeout(r,350))}return}
+  const zp=new JSZip(),used=new Set();
+  list.forEach(i=>{let n=i.name,k=2;while(used.has(n))n=i.name.replace(/\.jpg$/,`-${k++}.jpg`);used.add(n);zp.file((i.kind==="plain"?"看板なし/":"看板付き/")+n,i.blob)});
+  const blob=await zp.generateAsync({type:"blob",compression:"STORE"}),d=new Date();
+  const name=`看板付き写真_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}.zip`;
+  try{const f=new File([blob],name,{type:"application/zip"});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e&&e.name==="AbortError")return}
+  download(blob,name);
+});
+
+/* ---------- 起動 ---------- */
+renderChips();renderInfo();refreshBadge();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+ensureFont(boardText());
+if(!S.kenmei)openSet(false);   // 初回は工事情報の入力から
+startCam();
+window.__kc={S,shoot,listShots};
+})();
+</script>
+</body>
+</html>
